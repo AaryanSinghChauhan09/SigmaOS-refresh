@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# sigmaos-refresh — factory-defaults refresher for SigmaOS.
+# Copy shipped default configs into the user's ~/.config with backup.
+# Inspired by omarchy-refresh-config and Debian's dotfile managers.
+#
+# Commands:
+#   sigmaos-refresh list [PATTERN]   List refreshable default configs
+#   sigmaos-refresh FILE             Copy FILE default -> user config (.bak first)
+#   sigmaos-refresh all              Refresh every known default
+#   -h, --help                       Show this help
+#
+# Search order for defaults: /usr/share/sigmaos/defaults,
+# /etc/sigmaos/defaults, $SIGMAOS_DEFAULTS (override).
+# Destination: ~/.config/<same relative path>.
+# Refuses absolute paths and '..' segments (same rule as userland).
+# Exit code: 0 ok, 1 usage/not found, 2 unsafe path.
+
+set -u
+PROG="sigmaos-refresh"
+DEFAULTS="${SIGMAOS_DEFAULTS:-}"
+
+usage() {
+    cat <<EOF
+Usage: $PROG <command> [args]
+
+  list [PATTERN]   List default configs available to refresh
+  FILE             Copy default FILE into ~/.config (timestamped .bak)
+                   FILE is relative, e.g. "hypr/hyprland.conf" or basename
+  all              Refresh every default found
+  -h, --help       Show this help
+EOF
+}
+
+default_roots() {
+    [[ -n "$DEFAULTS" ]] && { echo "$DEFAULTS"; return; }
+    for d in /usr/share/sigmaos/defaults /etc/sigmaos/defaults "$HOME/.local/share/sigmaos/defaults"; do
+        [[ -d "$d" ]] && echo "$d"
+    done
+}
+
+# Resolve a user-supplied relative name to a file under a defaults root.
+resolve_default() {
+    local q="${1:-}"
+    [[ -z "$q" ]] && return 1
+    # safety: no absolute paths, no ..
+    if [[ "$q" == /* || "$q" == *..* ]]; then
+        echo "$PROG: unsafe path '$q'" >&2; return 2
+    fi
+    local root f
+    while IFS= read -r root; do
+        # exact relative path
+        if [[ -f "$root/$q" ]]; then echo "$root/$q"; return 0; fi
+        # basename search (unique match only)
+        local matches
+        matches=$(find "$root" -type f -name "$(basename "$q")" 2>/dev/null)
+        local n; n=$(echo "$matches" | grep -c .)
+        if [[ "$n" == "1" ]]; then echo "$matches"; return 0; fi
+        if [[ "$n" -gt 1 ]]; then
+            echo "$PROG: ambiguous '$q' — matches:" >&2
+            echo "$matches" | sed "s|^$root/||; s/^/  /" >&2
+            return 1
+        fi
+    done < <(default_roots)
+    return 1
+}
+
+rel_dest() {
+    # path relative to its defaults root -> ~/.config path
+    local src="$1" root
+    while IFS= read -r root; do
+        case "$src" in
+            "$root"/*) echo "$HOME/.config/${src#$root/}"; return 0 ;;
+        esac
+    done < <(default_roots)
+    # basename fallback: ~/.config/<basename>
+    echo "$HOME/.config/$(basename "$1")"
+}
+
+cmd_list() {
+    local pat="${1:-}"
+    local root
+    while IFS= read -r root; do
+        find "$root" -type f 2>/dev/null | sed "s|^$root/||" | \
+            { [[ -z "$pat" ]] && cat || grep -i "$pat"; }
+    done < <(default_roots) | sort -u | head -50
+}
+
+cmd_refresh() {
+    local src; src=$(resolve_default "${1:-}") || return $?
+    local dest; dest=$(rel_dest "$src")
+    mkdir -p "$(dirname "$dest")"
+    if [[ -f "$dest" ]]; then
+        local bak="$dest.bak-$(date +%Y%m%d-%H%M%S)-$$-$RANDOM"
+        cp -a "$dest" "$bak"
+        echo "Backed up: $bak"
+    fi
+    cp -a "$src" "$dest" && echo "Refreshed: $dest"
+}
+
+cmd_all() {
+    local count=0 failed=0
+    local root f
+    while IFS= read -r root; do
+        while IFS= read -r f; do
+            rel="${f#$root/}"
+            if cmd_refresh "$rel" >/dev/null 2>&1; then count=$((count+1)); else failed=$((failed+1)); fi
+        done < <(find "$root" -type f 2>/dev/null)
+    done < <(default_roots)
+    echo "Refreshed $count defaults ($failed failed)"
+    [[ $failed -gt 0 ]] && return 1
+    return 0
+}
+
+case "${1:-list}" in
+    list|"")  shift 2>/dev/null; cmd_list "$@" ;;
+    all)       cmd_all ;;
+    -h|--help|help) usage; exit 0 ;;
+    *)         cmd_refresh "$1" ;;
+esac
