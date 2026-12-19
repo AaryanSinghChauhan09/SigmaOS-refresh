@@ -1,6 +1,6 @@
 ---
 name: sigmaos-refresh-maintenance
-description: Maintain SigmaOS-refresh (sigmaos): Factory-defaults refresher — copy shipped defaults to ~/.config with backups.
+description: "Maintain SigmaOS-refresh (sigmaos): Factory-defaults refresher — copy shipped defaults to ~/.config with backups."
 ---
 
 # SigmaOS-refresh Maintenance & Parity Skill
