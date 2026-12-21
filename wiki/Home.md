@@ -4,7 +4,7 @@ Factory-defaults refresher — copy shipped defaults to ~/.config with backups.
 
 ## Overview
 
-`SigmaOS-refresh` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-refresh` — Factory-defaults refresher — copy shipped defaults to ~/.config with backups. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, tested code, and SigmaOS identity only.
 
