@@ -8,6 +8,7 @@ kind = "system_tool"
 version = "0.1.0"
 format = "bash"
 id = "sigmaos-refresh"
+language = "shell"
 license = "GPL-3.0-or-later"
 description = "Factory-defaults refresher — copy shipped defaults to ~/.config with backups."
 
